@@ -43,12 +43,22 @@ if (!Loader::includeModule('alex.autoservice')) {
 }
 
 $contactId = (int) ($_REQUEST['contactId'] ?? $_REQUEST['ENTITY_ID'] ?? 0);
-$cars      = Garage::getCars($contactId);
+
+try {
+    $cars = Garage::getCars($contactId);
+} catch (\Alex\Autoservice\Service\AccessDeniedException $e) {
+    echo '<div class="alex-garage-empty">' . htmlspecialcharsbx($e->getMessage()) . '</div>';
+
+    die();
+}
 
 // Кнопки показываем по правам, но решение дублируется на сервере:
 // спрятанная кнопка — удобство, а не защита
 $canWrite  = Access::canWriteCar();
 $canDelete = Access::canDeleteCar();
+
+$categoryId    = (int) \Bitrix\Main\Config\Option::get('alex.autoservice', 'service_category_id', 0);
+$canCreateDeal = Access::canCreateServiceDeal($categoryId);
 
 $reference = [
     'brands' => CarReference::getBrands(),
@@ -56,7 +66,7 @@ $reference = [
 ];
 
 ?>
-    <div class="alex-garage" data-sessid="<?= bitrix_sessid() ?>">
+    <div class="alex-garage" data-sessid="<?= bitrix_sessid() ?>" data-contact-id="<?= $contactId ?>">
         <style>
             .alex-garage { padding: 12px 0; font: 13px/1.5 "Helvetica Neue", Arial, sans-serif; }
             .alex-garage table { width: 100%; border-collapse: collapse; }
@@ -190,6 +200,9 @@ $reference = [
                 'tabUrl'    => '/alex_autoservice/garage_tab.php',
                 'canWrite'  => $canWrite,
                 'canDelete' => $canDelete,
+                'dealCategoryId' => $categoryId,
+                'dealCarField'   => \Alex\Autoservice\Service\CarCrudService::DEAL_CAR_FIELD,
+                'jsVersion'      => (int) @filemtime($_SERVER['DOCUMENT_ROOT'] . '/bitrix/js/alex.autoservice/garage.js'),
                 'brands'    => $reference['brands'],
                 'models'    => $reference['models'],
                 'columns'   => [
@@ -223,7 +236,8 @@ $reference = [
 
                 var script = document.createElement('script');
 
-                script.src = '/bitrix/js/alex.autoservice/garage.js';
+                script.src = '/bitrix/js/alex.autoservice/garage.js?v='
+                    + ((window.AlexGarageData || {}).jsVersion || 0);
 
                 script.onload = function () {
                     window.AlexGarageLoading = false;
@@ -286,6 +300,12 @@ $reference = [
                                 . ' ' . Loc::getMessage('ALEX_AUTOSERVICE_GARAGE_KM')
                                 : '—' ?></td>
                         <td class="alex-garage-actions">
+                            <?php if ($canCreateDeal): ?>
+                                <button type="button" class="alex-garage-action"
+                                        onclick="event.stopPropagation(); AlexGarageRun('createDeal', this)">
+                                    <?= Loc::getMessage('ALEX_AUTOSERVICE_GARAGE_CREATE_DEAL') ?>
+                                </button>
+                            <?php endif; ?>
                             <?php if ($canWrite): ?>
                                 <button type="button" class="alex-garage-action"
                                         onclick="event.stopPropagation(); AlexGarageRun('edit', this)">

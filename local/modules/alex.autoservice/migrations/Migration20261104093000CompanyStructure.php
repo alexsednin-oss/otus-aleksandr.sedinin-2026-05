@@ -213,6 +213,7 @@ class Migration20261104093000CompanyStructure extends AbstractMigration
         $groupId    = $this->getEmployeesGroupId();
         $byRole     = [];
         $credentials = [];
+        $siteId      = $this->getDefaultSiteId();
 
         foreach (self::USERS as $employee) {
             $existing = \Bitrix\Main\UserTable::query()
@@ -228,6 +229,7 @@ class Migration20261104093000CompanyStructure extends AbstractMigration
                 // повторное применение миграции должно возвращать их в строй
                 $updated = $user->Update($userId, [
                     'ACTIVE'        => 'Y',
+                    'LID'           => $siteId,
                     'UF_DEPARTMENT' => [$departments[$employee['DEPARTMENT']]],
                     'WORK_POSITION' => Loc::getMessage('ALEX_AUTOSERVICE_POSITION_' . $employee['ROLE']),
                 ]);
@@ -238,6 +240,8 @@ class Migration20261104093000CompanyStructure extends AbstractMigration
                         '#ERROR#' => $user->LAST_ERROR,
                     ]));
                 }
+
+                self::refreshAccessCodes($userId);
 
                 $byRole[$employee['ROLE']][] = $userId;
 
@@ -262,6 +266,7 @@ class Migration20261104093000CompanyStructure extends AbstractMigration
                 'WORK_POSITION'    => Loc::getMessage('ALEX_AUTOSERVICE_POSITION_' . $employee['ROLE']),
                 'UF_DEPARTMENT'    => [$departments[$employee['DEPARTMENT']]],
                 'XML_ID'           => self::MODULE_ID . '.' . $employee['LOGIN'],
+                'LID'              => $siteId,
             ];
 
             if ($groupId) {
@@ -276,6 +281,8 @@ class Migration20261104093000CompanyStructure extends AbstractMigration
                     '#ERROR#' => $user->LAST_ERROR,
                 ]));
             }
+
+            self::refreshAccessCodes($userId);
 
             $byRole[$employee['ROLE']][] = $userId;
             $credentials[]               = $employee['LOGIN'] . ' / ' . $password;
@@ -336,13 +343,53 @@ class Migration20261104093000CompanyStructure extends AbstractMigration
      */
     private function getEmployeesGroupId(): int
     {
-        $group = \Bitrix\Main\GroupTable::query()
-            ->setSelect(['ID'])
-            ->where('STRING_ID', 'employees')
-            ->setLimit(1)
-            ->fetch();
+        $group = \Bitrix\Main\GroupTable::getList([
+            'select' => ['ID'],
+            'filter' => [
+                'LOGIC' => 'OR',
+                ['=STRING_ID' => 'employees'],
+                ['%=STRING_ID' => 'EMPLOYEES_%'],
+            ],
+            'order'  => ['ID' => 'ASC'],
+            'limit'  => 1,
+        ])->fetch();
 
         return $group ? (int) $group['ID'] : 0;
+    }
+
+    /**
+     * @return string
+     */
+    private function getDefaultSiteId(): string
+    {
+        $site = \Bitrix\Main\SiteTable::getList([
+            'select' => ['LID'],
+            'filter' => ['=DEF' => 'Y'],
+            'limit'  => 1,
+        ])->fetch();
+
+        return $site ? (string) $site['LID'] : 's1';
+    }
+
+    /**
+     * Пересчёт кодов доступа (b_user_access) после смены групп.
+     *
+     * Портал проверяет права по этим кодам; ни запись в UserGroupTable,
+     * ни CUser::Update() на этой сборке их сразу не пересчитывают.
+     *
+     * @param int $userId
+     *
+     * @return void
+     */
+    private static function refreshAccessCodes(int $userId): void
+    {
+        if (class_exists('CGroupAuthProvider')) {
+            \CAccess::RecalculateForUser($userId, \CGroupAuthProvider::ID);
+        }
+
+        \CAccess::ClearCache($userId);
+
+        (new \CAccess())->UpdateCodes(['USER_ID' => $userId]);
     }
 
     /**

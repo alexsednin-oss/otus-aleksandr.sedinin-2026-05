@@ -154,6 +154,10 @@ class PurchaseFlow
             return Loc::getMessage('ALEX_AUTOSERVICE_FLOW_NO_APPROVER', ['#ID#' => $item->getId()]);
         }
 
+        if (!(int) $item->get('UF_PURCHASE_INITIATOR')) {
+            $item->set('UF_PURCHASE_INITIATOR', (int) $item->get('CREATED_BY'));
+        }
+
         $item->set('UF_PURCHASE_APPROVER', $approver);
         $item->set('UF_PURCHASE_APPROVAL_AT', new DateTime());
         $item->set('UF_PURCHASE_ESCALATED', 0);
@@ -252,8 +256,6 @@ class PurchaseFlow
     }
 
     /**
-     * Завершение заявки: пополнение остатков и уведомление инициатора.
-     *
      * @param \Bitrix\Crm\Item $item
      * @param string           $code SUCCESS или FAIL
      *
@@ -264,8 +266,26 @@ class PurchaseFlow
         $initiator = (int) $item->get('UF_PURCHASE_INITIATOR');
         $reason    = trim((string) $item->get('UF_PURCHASE_REASON'));
 
-        // Причина обязательна только при отказе. Пока её нет, заявку
-        // не считаем обработанной и просим согласующего дозаполнить
+        $decidedBy = (int) $item->get('UPDATED_BY');
+        $allowed   = array_merge(
+            Access::getUsersByRole(Access::ROLE_BUYER),
+            Access::getUsersByRole(Access::ROLE_PURCH_HEAD)
+        );
+
+        if ($decidedBy && !in_array($decidedBy, $allowed, true) && !Access::isAdmin($decidedBy)) {
+            $item->set('STAGE_ID', Purchase::stageId('APPROVAL'));
+
+            if (!self::save($item)) {
+                return Loc::getMessage('ALEX_AUTOSERVICE_FLOW_SAVE_ERROR', ['#ID#' => $item->getId()]);
+            }
+
+            Notifier::toUser($decidedBy, Loc::getMessage('ALEX_AUTOSERVICE_FLOW_NOT_APPROVER', [
+                '#TITLE#' => $item->getTitle(),
+            ]), 'purchase-denied-' . $item->getId());
+
+            return Loc::getMessage('ALEX_AUTOSERVICE_FLOW_RETURNED', ['#ID#' => $item->getId()]);
+        }
+
         if ($code === 'FAIL' && $reason === '') {
             $approver = (int) $item->get('UF_PURCHASE_APPROVER');
 

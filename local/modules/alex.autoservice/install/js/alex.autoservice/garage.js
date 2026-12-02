@@ -411,6 +411,30 @@
         },
 
         /**
+         * @param {HTMLElement} node кнопка в строке
+         */
+        createDeal: function (node) {
+            var car = rowCar(node);
+            var cfg = config();
+            var container = node.closest('.alex-garage');
+            var contactId = container ? container.getAttribute('data-contact-id') : '';
+
+            if (!car || !cfg.dealCategoryId || !contactId) {
+                return;
+            }
+
+            var url = '/crm/deal/details/0/?category_id=' + encodeURIComponent(cfg.dealCategoryId)
+                + '&contact_id=' + encodeURIComponent(contactId)
+                + '&' + encodeURIComponent(cfg.dealCarField) + '=' + encodeURIComponent(car.ID);
+
+            if (typeof BX !== 'undefined' && BX.SidePanel && BX.SidePanel.Instance) {
+                BX.SidePanel.Instance.open(url, { cacheable: false });
+            } else {
+                window.open(url, '_blank');
+            }
+        },
+
+        /**
          * @param {HTMLElement} node кнопка удаления в строке
          */
         remove: function (node) {

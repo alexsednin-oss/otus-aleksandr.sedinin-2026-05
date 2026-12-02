@@ -46,6 +46,11 @@ class ContactTab
             return null;
         }
 
+        // Закупщику и бухгалтеру гараж закрыт по матрице прав — вкладку не показываем
+        if (!\Alex\Autoservice\Service\Access::canViewCars()) {
+            return null;
+        }
+
         $tabs[] = [
             'id'     => self::TAB_ID,
             'name'   => Loc::getMessage('ALEX_AUTOSERVICE_GARAGE_TAB_NAME'),
