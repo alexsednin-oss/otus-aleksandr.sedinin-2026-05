@@ -23,6 +23,7 @@ $MESS['ALEX_AUTOSERVICE_GARAGE_LOADING']       = 'Загрузка…';
 $MESS['ALEX_AUTOSERVICE_GARAGE_LOAD_ERROR']    = 'Ошибка загрузки';
 $MESS['ALEX_AUTOSERVICE_GARAGE_NO_POPUP']      = 'Расширение popup не загружено';
 
+$MESS['ALEX_AUTOSERVICE_GARAGE_CREATE_DEAL']     = 'Создать сделку';
 $MESS['ALEX_AUTOSERVICE_GARAGE_ADD']             = 'Добавить автомобиль';
 $MESS['ALEX_AUTOSERVICE_GARAGE_EDIT']            = 'Изменить';
 $MESS['ALEX_AUTOSERVICE_GARAGE_DELETE']          = 'Удалить';

@@ -151,6 +151,34 @@ if ($history) {
 check('у второго автомобиля истории нет',
     count(\Alex\Autoservice\Service\Garage::getHistory($carIds[1])) === 0);
 
+echo "\n=== [4] кнопка «Создать сделку» ===\n";
+
+$script = (string) @file_get_contents($_SERVER['DOCUMENT_ROOT'] . '/bitrix/js/alex.autoservice/garage.js');
+
+check('на сайте актуальный garage.js', mb_strpos($script, 'createDeal') !== false,
+    'если нет — скопировать install/js/alex.autoservice/garage.js в /bitrix/js/alex.autoservice/');
+
+$field   = \Alex\Autoservice\Service\CarCrudService::DEAL_CAR_FIELD;
+$carType = \Alex\Autoservice\UserField\CarType::class;
+$slider  = 'http://localhost/crm/deal/details/0/?category_id=' . $categoryId . '&contact_id=';
+
+check('автомобиль берётся из адреса слайдера',
+    $carType::resolveRequestedCarId([], $slider . $contactId . '&' . $field . '=' . $carIds[1] . '&IFRAME=Y') === $carIds[1]);
+check('и из параметров запроса',
+    $carType::resolveRequestedCarId(['contact_id' => $contactId, $field => $carIds[0]], '') === $carIds[0]);
+check('машина другого клиента не подставляется',
+    $carType::resolveRequestedCarId([], $slider . ($contactId + 1) . '&' . $field . '=' . $carIds[0]) === 0);
+check('в существующую сделку не подставляется',
+    $carType::resolveRequestedCarId([], 'http://localhost/crm/deal/details/' . $dealIds[0]
+        . '/?contact_id=' . $contactId . '&' . $field . '=' . $carIds[0]) === 0);
+check('без автомобиля в адресе — пусто',
+    $carType::resolveRequestedCarId([], $slider . $contactId) === 0);
+
+$html = $carType::getPublicEdit(['FIELD_NAME' => $field, 'VALUE' => $carIds[0], 'ENTITY_VALUE_ID' => $dealIds[0]]);
+
+check('сохранённый автомобиль выбран в списке',
+    (bool) preg_match('/value="' . $carIds[0] . '" selected/', $html));
+
 echo "\n=== уборка ===\n";
 
 foreach ($dealIds as $id) {

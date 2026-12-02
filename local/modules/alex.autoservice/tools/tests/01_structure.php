@@ -57,7 +57,7 @@ function asUsers(array $logins): array
     }
 
     $rows = \Bitrix\Main\UserTable::query()
-        ->setSelect(['ID', 'LOGIN', 'ACTIVE', 'WORK_POSITION', 'UF_DEPARTMENT'])
+        ->setSelect(['ID', 'LOGIN', 'ACTIVE', 'LAST_NAME', 'WORK_POSITION', 'UF_DEPARTMENT'])
         ->whereIn('LOGIN', $logins)
         ->fetchAll();
 
@@ -87,6 +87,45 @@ $expected = [
 
 $expectedByRole = ['DIRECTOR' => 1, 'MANAGER' => 2, 'MECHANIC' => 5, 'ACCOUNTANT' => 1, 'PURCH_HEAD' => 1, 'BUYER' => 2];
 $logins         = array_keys($expected);
+
+/** Подпись роли в фамилии — миграция демо-учёток */
+$roleLabels = [
+    'DIRECTOR'   => 'Директор',
+    'MANAGER'    => 'Менеджер',
+    'MECHANIC'   => 'Механик',
+    'ACCOUNTANT' => 'Бухгалтер',
+    'PURCH_HEAD' => 'Начальник закупок',
+    'BUYER'      => 'Закупщик',
+];
+
+/**
+ * Сотрудники, у которых фамилия не соответствует ожиданию.
+ *
+ * @param array $users      результат asUsers()
+ * @param array $expected   логин => роль
+ * @param array $roleLabels роль => подпись
+ * @param bool  $withRole   ждём роль в фамилии или её отсутствие
+ *
+ * @return string[]
+ */
+function asWrongLastNames(array $users, array $expected, array $roleLabels, bool $withRole): array
+{
+    $wrong = [];
+
+    foreach ($users as $login => $row) {
+        $lastName = (string) $row['LAST_NAME'];
+        $suffix   = ' (' . $roleLabels[$expected[$login]] . ')';
+        $ok       = $withRole
+            ? str_ends_with($lastName, $suffix) && mb_substr_count($lastName, '(') === 1
+            : mb_strpos($lastName, '(') === false;
+
+        if (!$ok) {
+            $wrong[] = $login . ': ' . $lastName;
+        }
+    }
+
+    return $wrong;
+}
 
 // ================================================================ окружение
 
@@ -294,6 +333,34 @@ foreach ($expected as $login => $role) {
 }
 
 check('все сотрудники активны', !$inactive, $inactive ? implode(', ', $inactive) : '');
+
+// Без группы сотрудников портал не пускает на сайт: «Просмотр файла /index.php запрещён»
+$employeesGroups = \Alex\Autoservice\Migrations\Migration20261201100000EmployeesGroup::findEmployeesGroups();
+$outsiders       = [];
+
+foreach ($users as $login => $row) {
+    if (!array_intersect($employeesGroups, array_map('intval', \CUser::GetUserGroup((int) $row['ID'])))) {
+        $outsiders[] = $login;
+    }
+}
+
+check('группа сотрудников портала найдена', (bool) $employeesGroups, 'ID: ' . implode(', ', $employeesGroups));
+check('все сотрудники в группе сотрудников', !$outsiders, $outsiders ? implode(', ', $outsiders) : '');
+
+// Права портал проверяет по кодам доступа, а не по таблице групп
+$noCode = [];
+
+foreach ($users as $login => $row) {
+    $codes = array_column(\Bitrix\Main\Application::getConnection()->query(
+        'SELECT ACCESS_CODE FROM b_user_access WHERE USER_ID = ' . (int) $row['ID']
+    )->fetchAll(), 'ACCESS_CODE');
+
+    if (!array_intersect(array_map(static fn(int $id): string => 'G' . $id, $employeesGroups), $codes)) {
+        $noCode[] = $login;
+    }
+}
+
+check('у всех пересчитан код доступа группы сотрудников', !$noCode, $noCode ? implode(', ', $noCode) : '');
 check('у всех заполнено подразделение', !$noDeptUser, $noDeptUser ? implode(', ', $noDeptUser) : '');
 
 foreach ($expectedByRole as $role => $count) {
@@ -336,6 +403,18 @@ if ($rawUsers !== '') {
     }
 }
 
+// ------------------------------------------------------------ демо-учётки
+
+echo "\n=== [6а] роль в фамилии ===\n";
+
+$wrong = asWrongLastNames(asUsers($logins), $expected, $roleLabels, true);
+
+check('у всех сотрудников роль в фамилии', !$wrong, $wrong ? implode('; ', $wrong) : '«Фамилия (Роль)»');
+check('исходные фамилии сохранены для отката',
+    \Bitrix\Main\Config\Option::get('alex.autoservice', 'demo_last_names', '') !== '');
+check('пароль не хранится в опциях',
+    \Bitrix\Main\Config\Option::get('alex.autoservice', 'demo_password', '') === '');
+
 // ------------------------------------------------------------ идемпотентность
 
 echo "\n=== [7] повторное применение ===\n";
@@ -348,6 +427,10 @@ check('повторный up ничего не делает',
     count($again) === 1 && mb_strpos($again[0], 'уже применены') !== false);
 
 check('сотрудников по-прежнему 12', count(asUsers($logins)) === 12);
+
+$wrong = asWrongLastNames(asUsers($logins), $expected, $roleLabels, true);
+
+check('роль не дописана дважды', !$wrong, $wrong ? implode('; ', $wrong) : '');
 check('подразделений по-прежнему два', asDepartment('SERVICE') !== null && asDepartment('PURCHASING') !== null);
 
 // ===================================================================== откат
@@ -369,6 +452,11 @@ foreach ($afterDown as $login => $row) {
 }
 
 check('все сотрудники уволены', !$stillActive, $stillActive ? implode(', ', $stillActive) : '');
+$wrong = asWrongLastNames($afterDown, $expected, $roleLabels, false);
+
+check('фамилии возвращены', !$wrong, $wrong ? implode('; ', $wrong) : '');
+check('карта фамилий очищена',
+    \Bitrix\Main\Config\Option::get('alex.autoservice', 'demo_last_names', '') === '');
 check('пользователи не удалены физически', count($afterDown) === 12,
     'найдено: ' . count($afterDown) . ' (увольнение, а не удаление — связи CRM целы)');
 
@@ -400,6 +488,10 @@ check('подразделения восстановлены', asDepartment('SER
 check('все сотрудники снова активны', !$notRestored, $notRestored ? implode(', ', $notRestored) : '');
 check('все снова в подразделениях', !$noDept, $noDept ? implode(', ', $noDept) : '');
 check('дублей сотрудников не появилось', count($restored) === 12, 'найдено: ' . count($restored));
+
+$wrong = asWrongLastNames($restored, $expected, $roleLabels, true);
+
+check('роль снова в фамилии', !$wrong, $wrong ? implode('; ', $wrong) : '');
 check('миграция снова в журнале', count(\Alex\Autoservice\Migration\Manager::getApplied()) === count($available));
 
 // ====================================================================== лог

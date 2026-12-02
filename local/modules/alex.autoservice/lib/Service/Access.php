@@ -214,12 +214,6 @@ class Access
     }
 
     /**
-     * Ограничен ли сотрудник автомобилями своих клиентов.
-     *
-     * Выборка в CarCrudService по этому признаку добавляет условие на
-     * ответственного за контакт — фильтровать после выборки нельзя,
-     * иначе ломается постраничная навигация.
-     *
      * @param int|null $userId
      *
      * @return bool
@@ -281,8 +275,6 @@ class Access
     // ---------------------------------------------------------------- helpers
 
     /**
-     * Админ портала и системный контекст проверкам не подлежат.
-     *
      * @param int $userId
      *
      * @return bool
@@ -293,8 +285,6 @@ class Access
     }
 
     /**
-     * Ответственный за контакт — он же «свой клиент».
-     *
      * @param int $contactId
      * @param int $userId
      *
@@ -331,5 +321,22 @@ class Access
         } catch (\Throwable $e) {
             return [];
         }
+    }
+
+    /**
+     * @param int      $categoryId
+     * @param int|null $userId
+     *
+     * @return bool
+     */
+    public static function canCreateServiceDeal(int $categoryId, ?int $userId = null): bool
+    {
+        if ($categoryId <= 0 || !\Bitrix\Main\Loader::includeModule('crm')) {
+            return false;
+        }
+
+        return \Bitrix\Crm\Service\Container::getInstance()
+            ->getUserPermissions($userId)
+            ->checkAddPermissions(\CCrmOwnerType::Deal, $categoryId);
     }
 }

@@ -157,6 +157,10 @@ class CarType extends BaseType
         $name     = (string) ($additionalParameters['NAME'] ?? $userField['FIELD_NAME']);
         $selected = (int) ($userField['VALUE'] ?? 0);
 
+        if ($selected <= 0 && empty($userField['ENTITY_VALUE_ID'])) {
+            $selected = self::getRequestedCarId();
+        }
+
         $html = '<select name="' . htmlspecialcharsbx($name) . '" class="main-ui-control main-ui-select">';
         $html .= '<option value="0">' . Loc::getMessage('ALEX_AUTOSERVICE_UF_CAR_EMPTY') . '</option>';
 
@@ -188,6 +192,44 @@ class CarType extends BaseType
         $html .= '</select>';
 
         return $html;
+    }
+
+    /**
+     * @return int
+     */
+    private static function getRequestedCarId(): int
+    {
+        $request = \Bitrix\Main\Context::getCurrent()->getRequest();
+
+        return self::resolveRequestedCarId(
+            $request->getQueryList()->toArray(),
+            (string) $request->getServer()->get('HTTP_REFERER')
+        );
+    }
+
+    /**
+     * @param array  $query
+     * @param string $referer
+     *
+     * @return int
+     */
+    public static function resolveRequestedCarId(array $query, string $referer): int
+    {
+        if ($referer !== '') {
+            $parts = parse_url($referer);
+
+            if (str_starts_with((string) ($parts['path'] ?? ''), '/crm/deal/details/0/')) {
+                parse_str((string) ($parts['query'] ?? ''), $fromReferer);
+
+                $query += $fromReferer;
+            }
+        }
+
+        $carId     = (int) ($query[CarCrudService::DEAL_CAR_FIELD] ?? 0);
+        $contactId = (int) ($query['contact_id'] ?? 0);
+        $car       = self::getCar($carId);
+
+        return $car && $contactId > 0 && $car['CONTACT_ID'] === $contactId ? $carId : 0;
     }
 
     /**

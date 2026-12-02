@@ -455,3 +455,54 @@ $roles = (array) \Bitrix\Main\Web\Json::decode(
 $check(count($roles) === 4, 'роли восстановлены повторным применением', 'ролей: ' . count($roles));
 
 \CCrmRole::ClearCache();
+
+// ------------------------------------------------------------------ [11]
+
+echo "\n=== [11] кнопка «Создать сделку» в гараже ===\n";
+
+// Только после пересоздания ролей: CRM кэширует роли пользователя в
+// статическом PermissionsManager до конца процесса. Проверка до [10]
+// запомнила бы удалённые роли, и следующие тесты в том же прогоне
+// получили бы «нет прав»
+
+foreach (['директор' => $director, 'менеджер' => $manager, 'механик' => $mechanic] as $title => $userId) {
+    $check(Access::canCreateServiceDeal($serviceCategory, $userId), $title . ' видит кнопку');
+}
+
+foreach (['закупщик' => $buyer, 'бухгалтер' => $accountant] as $title => $userId) {
+    $check(!Access::canCreateServiceDeal($serviceCategory, $userId), $title . ' кнопку не видит');
+}
+
+// ------------------------------------------------------------------ [12]
+
+echo "\n=== [12] итоговые права с учётом всех ролей портала ===\n";
+
+// Роли проекта проверены в [3], но права CRM складываются: роль портала,
+// назначенная группе «Сотрудники», может открыть всё поверх матрицы ТЗ
+$permissions = static fn(int $userId) => \Bitrix\Crm\Service\Container::getInstance()->getUserPermissions($userId);
+
+foreach (['директор' => $director, 'менеджер' => $manager, 'механик' => $mechanic] as $title => $userId) {
+    $check($permissions($userId)->checkReadPermissions(\CCrmOwnerType::Contact), $title . ' читает клиентов');
+    $check($permissions($userId)->checkReadPermissions(\CCrmOwnerType::Deal, 0, $serviceCategory),
+        $title . ' читает наряды');
+}
+
+foreach (['закупщик' => $buyer, 'бухгалтер' => $accountant] as $title => $userId) {
+    $check(!$permissions($userId)->checkReadPermissions(\CCrmOwnerType::Contact), $title . ' не читает клиентов');
+    $check(!$permissions($userId)->checkReadPermissions(\CCrmOwnerType::Deal, 0, $serviceCategory),
+        $title . ' не читает наряды');
+}
+
+// Механику положены только свои клиенты и наряды: уровень «все» значит,
+// что его расширила чужая роль
+if (method_exists(\CCrmPerms::class, 'GetPermType')) {
+    $mechanicPerms = \CCrmPerms::GetUserPermissions($mechanic);
+
+    foreach (['CONTACT' => 'клиенты', 'DEAL_C' . $serviceCategory => 'наряды'] as $entity => $title) {
+        $level = (string) $mechanicPerms->GetPermType($entity, 'READ');
+
+        $check($level === \CCrmPerms::PERM_SELF, 'механик: ' . $title . ' только свои', 'уровень ' . ($level ?: '—'));
+    }
+} else {
+    echo "    CCrmPerms::GetPermType() на этой сборке нет — уровень механика не проверен\n";
+}

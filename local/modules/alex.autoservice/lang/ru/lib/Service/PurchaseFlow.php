@@ -14,3 +14,5 @@ $MESS['ALEX_AUTOSERVICE_FLOW_NOTIFY_ESCALATED']  = 'Заявка «#TITLE#» (ID
 $MESS['ALEX_AUTOSERVICE_FLOW_NOTIFY_DONE']       = 'Заявка «#TITLE#» одобрена, закупка выполнена. Пополнено: #LIST#';
 $MESS['ALEX_AUTOSERVICE_FLOW_NOTIFY_REJECTED']   = 'Заявка «#TITLE#» отклонена. Причина: #REASON#';
 $MESS['ALEX_AUTOSERVICE_FLOW_NEED_REASON']       = 'Заявка «#TITLE#» (ID #ID#) отклонена без причины. Заполните поле «Причина отказа».';
+$MESS['ALEX_AUTOSERVICE_FLOW_NOT_APPROVER']      = 'Заявку «#TITLE#» может одобрить или отклонить только отдел закупок. Она возвращена на согласование.';
+$MESS['ALEX_AUTOSERVICE_FLOW_RETURNED']          = 'Заявка #ID#: стадию сменил не согласующий, возвращена на одобрение';

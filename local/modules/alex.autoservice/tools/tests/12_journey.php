@@ -155,11 +155,28 @@ $dealFields = [
     CarCrudService::DEAL_CAR_FIELD => $car['ID'],
 ];
 
+// Автомобиль только что заведён, открытых нарядов по его ID быть не может.
+// Если есть — в базе остался наряд со ссылкой на удалённую машину
+$stale = \Alex\Autoservice\Handler\DealGuard::findOpenedDeal((int) $car['ID']);
+
+check('по новой машине нет открытых нарядов', $stale === null,
+    $stale ? 'наряд ID ' . $stale['ID'] . ' «' . $stale['TITLE'] . '» ссылается на автомобиль ID ' . $car['ID'] : '');
+
 $dealId = (int) $deal->Add($dealFields, true,
     ['DISABLE_USER_FIELD_CHECK' => true, 'REGISTER_SONET_EVENT' => false]);
 
-check('наряд создан', $dealId > 0, 'ID = ' . $dealId);
-check('  автомобиль привязан', (int) ($dealFields[CarCrudService::DEAL_CAR_FIELD] ?? 0) === $car['ID']);
+global $APPLICATION;
+
+check('наряд создан', $dealId > 0, $dealId > 0
+    ? 'ID = ' . $dealId
+    : (string) ($deal->LAST_ERROR ?: ($APPLICATION->GetException() ? $APPLICATION->GetException()->GetString() : '')));
+
+$saved = $dealId
+    ? \CCrmDeal::GetListEx([], ['=ID' => $dealId, 'CHECK_PERMISSIONS' => 'N'], false, false,
+        ['ID', CarCrudService::DEAL_CAR_FIELD])->Fetch()
+    : null;
+
+check('  автомобиль привязан', (int) ($saved[CarCrudService::DEAL_CAR_FIELD] ?? 0) === (int) $car['ID']);
 
 echo "\n=== [5] второй наряд по тому же автомобилю ===\n";
 
@@ -307,13 +324,21 @@ $item = $factory->getItem($requestId);
 
 $item->set('STAGE_ID', Purchase::stageId('SUCCESS'));
 
-$operation = $factory->getUpdateOperation($item);
+// UPDATED_BY операция берёт из контекста: решение принимает начальник,
+// а не тот, кто запустил тест
+$context = clone \Bitrix\Crm\Service\Container::getInstance()->getContext();
+$context->setUserId($head);
+
+$operation = $factory->getUpdateOperation($item, $context);
 
 if (method_exists($operation, 'disableCheckAccess')) {
     $operation->disableCheckAccess();
 }
 
 $operation->launch();
+
+check('стадию сменил начальник', (int) $factory->getItem($requestId)->get('UPDATED_BY') === $head,
+    'UPDATED_BY = ' . $factory->getItem($requestId)->get('UPDATED_BY'));
 
 report(PurchaseFlow::process());
 
