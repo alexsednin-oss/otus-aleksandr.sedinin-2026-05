@@ -148,14 +148,14 @@ class PurchaseFlow
      */
     private static function startApproval($item): string
     {
-        $approver = self::pickApprover();
+        if (!(int) $item->get('UF_PURCHASE_INITIATOR')) {
+            $item->set('UF_PURCHASE_INITIATOR', (int) $item->get('CREATED_BY'));
+        }
+
+        $approver = self::pickApprover((int) $item->get('UF_PURCHASE_INITIATOR'));
 
         if (!$approver) {
             return Loc::getMessage('ALEX_AUTOSERVICE_FLOW_NO_APPROVER', ['#ID#' => $item->getId()]);
-        }
-
-        if (!(int) $item->get('UF_PURCHASE_INITIATOR')) {
-            $item->set('UF_PURCHASE_INITIATOR', (int) $item->get('CREATED_BY'));
         }
 
         $item->set('UF_PURCHASE_APPROVER', $approver);
@@ -179,16 +179,19 @@ class PurchaseFlow
     }
 
     /**
-     * Согласующий: закупщик с наименьшим числом заявок на руках.
+     * @param int $initiator
      *
      * @return int
      */
-    private static function pickApprover(): int
+    private static function pickApprover(int $initiator): int
     {
-        $buyers = self::getRole('BUYER');
+        // Свою заявку не согласуют: закупщик-инициатор в кандидаты не попадает
+        $buyers = array_values(array_diff(self::getRole('BUYER'), [$initiator]));
 
         if (!$buyers) {
-            return self::getHead();
+            $head = self::getHead();
+
+            return $head !== $initiator ? $head : 0;
         }
 
         $load = array_fill_keys($buyers, 0);
@@ -199,8 +202,8 @@ class PurchaseFlow
             'limit'  => 100,
         ]);
 
-        foreach ($items as $item) {
-            $approver = (int) $item->get('UF_PURCHASE_APPROVER');
+        foreach ($items as $approvalItem) {
+            $approver = (int) $approvalItem->get('UF_PURCHASE_APPROVER');
 
             if (isset($load[$approver])) {
                 $load[$approver]++;
@@ -223,7 +226,7 @@ class PurchaseFlow
     {
         $head = self::getHead();
 
-        if (!$head) {
+        if (!$head || $head === (int) $item->get('UF_PURCHASE_INITIATOR')) {
             return Loc::getMessage('ALEX_AUTOSERVICE_FLOW_NO_HEAD', ['#ID#' => $item->getId()]);
         }
 
@@ -272,7 +275,12 @@ class PurchaseFlow
             Access::getUsersByRole(Access::ROLE_PURCH_HEAD)
         );
 
-        if ($decidedBy && !in_array($decidedBy, $allowed, true) && !Access::isAdmin($decidedBy)) {
+        $selfDecision = $decidedBy && $decidedBy === $initiator;
+
+        if ($decidedBy
+            && (!in_array($decidedBy, $allowed, true) || $selfDecision)
+            && !Access::isAdmin($decidedBy)
+        )  {
             $item->set('STAGE_ID', Purchase::stageId('APPROVAL'));
 
             if (!self::save($item)) {

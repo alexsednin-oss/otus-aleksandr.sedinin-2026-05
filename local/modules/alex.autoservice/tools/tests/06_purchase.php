@@ -73,10 +73,17 @@ foreach (array_keys($existing) as $statusId) {
 
 echo "\n  префикс: " . ($prefix !== '' ? $prefix : '—') . "\n";
 
+$factory->purgeStagesCache();
+$factoryStages = $factory->getStages($categoryId)->getStatusIdList();
+
 foreach (['NEW' => 'Новая', 'APPROVAL' => 'На одобрении', 'SUCCESS' => 'Выполнено', 'FAIL' => 'Отклонено'] as $code => $name) {
+    $statusId = $prefix . $code;
+
     check('  стадия ' . str_pad($code, 9),
-        isset($existing[$prefix . $code]) && $existing[$prefix . $code]['NAME'] === $name,
-        $existing[$prefix . $code]['NAME'] ?? 'нет');
+        isset($existing[$statusId]) && $existing[$statusId]['NAME'] === $name,
+        $existing[$statusId]['NAME'] ?? 'нет');
+    check('    видна фабрике', in_array($statusId, $factoryStages, true), $statusId,
+        'иначе Field\Stage молча откатит переход на неё');
 }
 
 echo "\n=== [4] поля ===\n";
@@ -115,6 +122,13 @@ if ($result->isSuccess()) {
 }
 
 echo "\n=== [6] откат ===\n";
+
+if (!defined('ALEX_AUTOSERVICE_TEST_ROLLBACK') || ALEX_AUTOSERVICE_TEST_ROLLBACK !== true) {
+    echo "  пропущено: откат пересоздаёт смарт-процесс и ломает данные стенда.\n";
+    echo "  Включается константой ALEX_AUTOSERVICE_TEST_ROLLBACK = true, только на чистом стенде\n";
+
+    return;
+}
 
 $purchaseType = \Alex\Autoservice\Service\Purchase::getEntityTypeId();
 $liveItems    = 0;

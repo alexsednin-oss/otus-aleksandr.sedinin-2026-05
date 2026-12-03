@@ -100,16 +100,9 @@ class SmartProcess
     }
 
     /**
-     * Создаёт служебные таблицы типа — индекс поиска и контекст полей.
+     * @param int $typeId
      *
-     * Их заводит обработчик onAfterAdd, но результат там не проверяется,
-     * а штатные методы создания в части сборок срабатывают не всегда.
-     * Поэтому после каждого вызова проверяем таблицу и при необходимости
-     * собираем сущность напрямую.
-     *
-     * @param int $typeId идентификатор строки в таблице типов
-     *
-     * @return bool готовы ли обе служебные таблицы
+     * @return bool
      */
     private static function ensureServiceTables(int $typeId): bool
     {
@@ -117,55 +110,43 @@ class SmartProcess
             return false;
         }
 
-        $row = TypeTable::query()
-            ->setSelect(['ENTITY_TYPE_ID'])
+        $type = TypeTable::query()
+            ->setSelect(['ID', 'ENTITY_TYPE_ID', 'TABLE_NAME'])
             ->where('ID', $typeId)
             ->setLimit(1)
             ->fetch();
 
-        if (!$row) {
+        if (!$type) {
             return false;
         }
 
-        $prefix     = 'b_crm_dynamic_items_' . (int) $row['ENTITY_TYPE_ID'];
         $connection = Application::getConnection();
-
-        $tables = [
-            '_index'          => ['create' => 'createItemIndexTable',         'compile' => 'compileItemIndexEntity'],
-            '_fields_context' => ['create' => 'createItemFieldsContextTable', 'compile' => 'compileItemFieldsContextEntity'],
+        $methods    = [
+            '_index'          => 'createItemIndexTable',
+            '_fields_context' => 'createItemFieldsContextTable',
         ];
 
         $ready = true;
 
-        foreach ($tables as $suffix => $methods) {
-            $table = $prefix . $suffix;
+        foreach ($methods as $suffix => $method) {
+            $table = $type['TABLE_NAME'] . $suffix;
 
             if ($connection->isTableExists($table)) {
                 continue;
             }
 
-            self::callQuietly($methods['create'], $typeId, $table);
+            self::callQuietly($method, $typeId, $table);
 
-            if ($connection->isTableExists($table)) {
-                continue;
-            }
-
-            // Запасной путь: собрать сущность и создать таблицу напрямую
-            try {
-                if (method_exists(TypeTable::class, $methods['compile'])) {
-                    $entity = TypeTable::{$methods['compile']}($typeId);
-
-                    if (is_object($entity) && method_exists($entity, 'createDbTable')) {
-                        $entity->createDbTable();
-                    }
+            if (!$connection->isTableExists($table)) {
+                try {
+                    self::createServiceTable($type, $suffix);
+                } catch (\Throwable $e) {
+                    Log::add([
+                        'stage' => 'SMART_PROCESS_SERVICE_TABLE',
+                        'table' => $table,
+                        'error' => $e->getMessage(),
+                    ]);
                 }
-            } catch (\Throwable $e) {
-                Log::add([
-                    'stage'  => 'SMART_PROCESS_SERVICE_TABLE',
-                    'table'  => $table,
-                    'method' => $methods['compile'],
-                    'error'  => $e->getMessage(),
-                ]);
             }
 
             if (!$connection->isTableExists($table)) {
@@ -176,6 +157,43 @@ class SmartProcess
         }
 
         return $ready;
+    }
+
+    /**
+     * @param array $type
+     * @param string $suffix
+     *
+     * @throws \Bitrix\Main\SystemException
+     *
+     * @return void
+     */
+    private static function createServiceTable(array $type, string $suffix): void
+    {
+        $factory = \Bitrix\Main\DI\ServiceLocator::getInstance()->get('crm.type.factory');
+
+        $dataClass = $suffix === '_index'
+            ? $factory->getItemIndexPrototypeDataClass()
+            : $factory->getItemFieldsContextPrototypeDataClass();
+
+        $table = $type['TABLE_NAME'] . $suffix;
+
+        // TypeTable::buildEntity() кэширует сущность по NAME типа: после пересоздания
+        // смарт-процесса в том же процессе она указывает на таблицу прежнего типа
+        $entity = \Bitrix\Main\ORM\Entity::compileEntity(
+            'AlexAutoservice' . (int) $type['ENTITY_TYPE_ID'] . ucfirst(trim($suffix, '_')) . bin2hex(random_bytes(4)),
+            [],
+            ['table_name' => $table, 'parent' => $dataClass]
+        );
+        $entity->createDbTable();
+
+        if ($suffix === '_index') {
+            global $DB;
+            $DB->CreateIndex($table . '_search', $table, ['SEARCH_CONTENT'], false, true);
+
+            return;
+        }
+
+        Application::getConnection()->createIndex($table, 'IX_' . mb_strtoupper($table) . '_FIELD_NAME', ['FIELD_NAME']);
     }
 
     /**

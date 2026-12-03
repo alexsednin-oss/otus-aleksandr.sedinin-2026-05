@@ -64,6 +64,21 @@ class alex_autoservice extends CModule
     {
         global $APPLICATION;
 
+        $step = (int) ($_REQUEST['step'] ?? 1);
+
+        if ($step < 2) {
+            $APPLICATION->IncludeAdminFile(
+                Loc::getMessage('ALEX_AUTOSERVICE_INSTALL_TITLE'),
+                __DIR__ . '/step0.php'
+            );
+
+            return;
+        }
+
+        if (!check_bitrix_sessid()) {
+            return;
+        }
+
         $report = [];
 
         ModuleManager::registerModule($this->MODULE_ID);
@@ -74,6 +89,15 @@ class alex_autoservice extends CModule
             ]);
 
             return;
+        }
+
+        // DemoAccounts возьмёт пароль из опции и удалит её после применения
+        $password = (string) ($_POST['demo_password'] ?? '');
+
+        if (mb_strlen($password) >= 8) {
+            \Bitrix\Main\Config\Option::set($this->MODULE_ID, 'demo_password', $password);
+        } elseif ($password !== '') {
+            $report[] = Loc::getMessage('ALEX_AUTOSERVICE_INSTALL_PASSWORD_SHORT');
         }
 
         try {
@@ -97,6 +121,23 @@ class alex_autoservice extends CModule
             }
         } catch (\Throwable $e) {
             $report[] = Loc::getMessage('ALEX_AUTOSERVICE_INSTALL_MIGRATIONS_ERROR', ['#ERROR#' => $e->getMessage()]);
+        }
+
+        $report[] = Loc::getMessage('ALEX_AUTOSERVICE_INSTALL_HEALTH');
+
+        try {
+            $health = \Alex\Autoservice\Service\HealthCheck::run();
+
+            foreach ($health as $row) {
+                $report[] = ($row['ok'] ? '✓ ' : '✗ ') . $row['title']
+                    . ($row['detail'] !== '' ? ' — ' . $row['detail'] : '');
+            }
+
+            if (!\Alex\Autoservice\Service\HealthCheck::isHealthy($health)) {
+                $report[] = Loc::getMessage('ALEX_AUTOSERVICE_INSTALL_HEALTH_FAIL');
+            }
+        } catch (\Throwable $e) {
+            $report[] = Loc::getMessage('ALEX_AUTOSERVICE_INSTALL_HEALTH_ERROR', ['#ERROR#' => $e->getMessage()]);
         }
 
         $report[] = Loc::getMessage('ALEX_AUTOSERVICE_INSTALL_ADMIN_PAGE');

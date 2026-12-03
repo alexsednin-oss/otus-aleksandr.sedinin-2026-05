@@ -16,3 +16,5 @@ $MESS['ALEX_AUTOSERVICE_DEMO_ORDERS_REMOVED']  = 'Удалено заказ-на
 $MESS['ALEX_AUTOSERVICE_DEMO_CARS_REMOVED']    = 'Удалено автомобилей: #COUNT#';
 $MESS['ALEX_AUTOSERVICE_DEMO_CLIENTS_REMOVED'] = 'Удалено клиентов: #COUNT#';
 $MESS['ALEX_AUTOSERVICE_DEMO_PARTS'] = 'Запчасти: создано #CREATED# из #TOTAL#';
+$MESS['ALEX_AUTOSERVICE_DEMO_ORDER_RELINKED']     = 'Заказ-наряд «#TITLE#» уже есть, привязка исправлена на автомобиль #CAR#';
+$MESS['ALEX_AUTOSERVICE_DEMO_ORDER_RELINK_ERROR'] = 'Заказ-наряд «#TITLE#»: не удалось исправить привязку — #ERROR#';

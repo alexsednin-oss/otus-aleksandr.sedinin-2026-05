@@ -91,11 +91,9 @@ class DemoData
     ];
 
     /**
-     * Разворачивает демо-данные. Повторный запуск ничего не дублирует.
-     *
      * @throws \RuntimeException
      *
-     * @return string[] отчёт
+     * @return string[]
      */
     public static function seed(): array
     {
@@ -227,74 +225,79 @@ class DemoData
 
         try {
             foreach (self::ORDERS as $index => [$carIndex, $title, $stageCode, $products]) {
-                // ... существующее тело цикла без изменений ...
+                $originId = 'deal-' . $index;
+                $carId    = (int) ($carIds[$carIndex] ?? 0);
+                $dealId   = self::findDeal($originId);
+
+                if ($dealId) {
+                    $report[] = self::relinkCar($dealId, $carId, $title);
+
+                    continue;
+                }
+
+                $sum = 0.0;
+
+                foreach ($products as [$name, $price, $quantity]) {
+                    $sum += $price * $quantity;
+                }
+
+                $contactId = isset(self::CARS[$carIndex])
+                    ? $contactIds[self::CARS[$carIndex][0]]
+                    : $contactIds[0];
+
+                $deal   = new \CCrmDeal(false);
+                $fields = [
+                    'TITLE'          => $title,
+                    'CATEGORY_ID'    => $categoryId,
+                    'STAGE_ID'       => $prefix . $stageCode,
+                    'CONTACT_ID'     => $contactId,
+                    'OPPORTUNITY'    => $sum,
+                    'CURRENCY_ID'    => $currency,
+                    'ASSIGNED_BY_ID' => $mechanics[$index % count($mechanics)],
+                    'OPENED'         => 'Y',
+                    'ORIGINATOR_ID'  => self::MARKER,
+                    'ORIGIN_ID'      => $originId,
+                ];
+
+                if ($carId > 0) {
+                    $fields[CarCrudService::DEAL_CAR_FIELD] = $carId;
+                }
+
+                $dealId = (int) $deal->Add($fields, true,
+                    ['DISABLE_USER_FIELD_CHECK' => true, 'REGISTER_SONET_EVENT' => false]);
+
+                if (!$dealId) {
+                    $report[] = Loc::getMessage('ALEX_AUTOSERVICE_DEMO_ORDER_ERROR', [
+                        '#TITLE#' => $title,
+                        '#ERROR#' => $deal->LAST_ERROR,
+                    ]);
+
+                    continue;
+                }
+
+                $rows = [];
+
+                foreach ($products as [$name, $price, $quantity]) {
+                    $rows[] = [
+                        'PRODUCT_ID'   => 0,
+                        'PRODUCT_NAME' => $name,
+                        'PRICE'        => $price,
+                        'QUANTITY'     => $quantity,
+                        'CURRENCY_ID'  => $currency,
+                    ];
+                }
+
+                \CCrmProductRow::SaveRows('D', $dealId, $rows, null, false);
+
+                $report[] = Loc::getMessage('ALEX_AUTOSERVICE_DEMO_ORDER_CREATED', [
+                    '#TITLE#' => $title,
+                    '#ID#'    => $dealId,
+                    '#STAGE#' => $prefix . $stageCode,
+                    '#COUNT#' => count($rows),
+                ]);
             }
         } finally {
             \Alex\Autoservice\Handler\DealGuard::$disabled = false;
-        }
-
-        foreach (self::ORDERS as $index => [$carIndex, $title, $stageCode, $products]) {
-            $originId = 'deal-' . $index;
-
-            if (self::findDeal($originId)) {
-                $report[] = Loc::getMessage('ALEX_AUTOSERVICE_DEMO_ORDER_EXISTS', ['#TITLE#' => $title]);
-
-                continue;
-            }
-
-            $sum = 0.0;
-
-            foreach ($products as [$name, $price, $quantity]) {
-                $sum += $price * $quantity;
-            }
-
-            $deal   = new \CCrmDeal(false);
-            $fields = [
-                'TITLE'          => $title,
-                'CATEGORY_ID'    => $categoryId,
-                'STAGE_ID'       => $prefix . $stageCode,
-                'CONTACT_ID'     => $contactIds[self::CARS[$carIndex][0]],
-                'OPPORTUNITY'    => $sum,
-                'CURRENCY_ID'    => $currency,
-                'ASSIGNED_BY_ID' => $mechanics[$index % count($mechanics)],
-                'OPENED'         => 'Y',
-                'ORIGINATOR_ID'  => self::MARKER,
-                'ORIGIN_ID'      => $originId,
-                CarCrudService::DEAL_CAR_FIELD => $carIds[$carIndex],
-            ];
-
-            $dealId = (int) $deal->Add($fields, true,
-                ['DISABLE_USER_FIELD_CHECK' => true, 'REGISTER_SONET_EVENT' => false]);
-
-            if (!$dealId) {
-                $report[] = Loc::getMessage('ALEX_AUTOSERVICE_DEMO_ORDER_ERROR', [
-                    '#TITLE#' => $title,
-                    '#ERROR#' => $deal->LAST_ERROR,
-                ]);
-
-                continue;
-            }
-
-            $rows = [];
-
-            foreach ($products as [$name, $price, $quantity]) {
-                $rows[] = [
-                    'PRODUCT_ID'   => 0,
-                    'PRODUCT_NAME' => $name,
-                    'PRICE'        => $price,
-                    'QUANTITY'     => $quantity,
-                    'CURRENCY_ID'  => $currency,
-                ];
-            }
-
-            \CCrmProductRow::SaveRows('D', $dealId, $rows, null, false);
-
-            $report[] = Loc::getMessage('ALEX_AUTOSERVICE_DEMO_ORDER_CREATED', [
-                '#TITLE#' => $title,
-                '#ID#'    => $dealId,
-                '#STAGE#' => $prefix . $stageCode,
-                '#COUNT#' => count($rows),
-            ]);
         }
 
         return $report;
@@ -459,5 +462,41 @@ class DemoData
         if (!Loader::includeModule('crm')) {
             throw new \RuntimeException(Loc::getMessage('ALEX_AUTOSERVICE_DEMO_NO_CRM'));
         }
+    }
+
+        /**
+         * @param int $dealId
+         * @param int $carId
+         * @param string $title
+         *
+         * @return string
+         */
+    private static function relinkCar(int $dealId, int $carId, string $title): string
+    {
+        if ($carId <= 0) {
+            return Loc::getMessage('ALEX_AUTOSERVICE_DEMO_ORDER_EXISTS', ['#TITLE#' => $title]);
+        }
+
+        $factory = \Bitrix\Crm\Service\Container::getInstance()->getFactory(\CCrmOwnerType::Deal);
+        $item    = $factory->getItem($dealId);
+
+        if (!$item || (int) $item->get(CarCrudService::DEAL_CAR_FIELD) === $carId) {
+            return Loc::getMessage('ALEX_AUTOSERVICE_DEMO_ORDER_EXISTS', ['#TITLE#' => $title]);
+        }
+
+        $item->set(CarCrudService::DEAL_CAR_FIELD, $carId);
+
+        $operation = $factory->getUpdateOperation($item);
+
+        if (method_exists($operation, 'disableCheckAccess')) {
+            $operation->disableCheckAccess();
+        }
+
+        $result = $operation->launch();
+
+        return Loc::getMessage(
+            $result->isSuccess() ? 'ALEX_AUTOSERVICE_DEMO_ORDER_RELINKED' : 'ALEX_AUTOSERVICE_DEMO_ORDER_RELINK_ERROR',
+            ['#TITLE#' => $title, '#CAR#' => $carId, '#ERROR#' => implode('; ', $result->getErrorMessages())]
+        );
     }
 }

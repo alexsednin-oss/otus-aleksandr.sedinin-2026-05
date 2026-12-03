@@ -1,10 +1,11 @@
 {
     "require": {
-        "symfony/var-dumper": "^7.4"
+        "symfony/var-dumper": "^7.4",
+        "ext-mbstring": "*"
     },
     "autoload": {
         "psr-4": {
             "Otus\\": "local/php_interface/src"
         }
-    } 
+    }
 }
