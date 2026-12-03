@@ -193,6 +193,30 @@ foreach ($expected as $code => $entities) {
     $check(!$errors, 'права роли ' . $code, $errors ? implode('; ', $errors) : 'совпадают с ТЗ');
 }
 
+$transitions = [
+    'MECHANIC' => [$deal => true,  $purchase => false],
+    'MANAGER'  => [$deal => true,  $purchase => false],
+    'BUYER'    => [$deal => false, $purchase => true],
+    'DIRECTOR' => [$deal => true,  $purchase => true],
+];
+
+foreach ($transitions as $code => $entities) {
+    $roleId = (int) ($roles[$code] ?? 0);
+
+    foreach ($entities as $entity => $allowed) {
+        $row = $connection->query(
+            "SELECT SETTINGS FROM b_crm_role_perms WHERE ROLE_ID = {$roleId}"
+            . " AND ENTITY = '" . $connection->getSqlHelper()->forSql($entity) . "' AND PERM_TYPE = 'TRANSITION'"
+        )->fetch();
+
+        $hasAny = $row && str_contains((string) $row['SETTINGS'], Access::TRANSITION_ANY);
+
+        $check($hasAny === $allowed,
+            'переходы ' . $code . ' в ' . $entity,
+            $allowed ? 'ждали ANY' : 'ждали запрет');
+    }
+}
+
 // ------------------------------------------------------------------ [4]
 
 echo "\n=== [4] уровни доступа совпадают с CCrmPerms ===\n";
@@ -419,42 +443,57 @@ echo "    тестовые контакты и автомобили удален
 
 echo "\n=== [10] откат и повторное применение ===\n";
 
-foreach (Manager::down('20261116090000') as $line) {
-    echo '    ' . htmlspecialcharsbx($line) . "\n";
-}
-
-$afterDown = (string) Option::get('alex.autoservice', 'crm_roles', '');
-$check($afterDown === '', 'опция с ролями снята');
-
-$left = 0;
-
-foreach ($connection->query('SELECT ID FROM b_crm_role WHERE ID IN (' . implode(',', $ourRoleIds ?: [0]) . ')')->fetchAll() as $row) {
-    $left++;
-}
-
-$check($left === 0, 'роли проекта удалены', 'осталось: ' . $left);
-
-$survived = 0;
-
-foreach ($connection->query('SELECT ROLE_ID FROM b_crm_role_relation')->fetchAll() as $row) {
-    if (!in_array((int) $row['ROLE_ID'], $ourRoleIds, true)) {
-        $survived++;
+if (!defined('ALEX_AUTOSERVICE_TEST_ROLLBACK') || ALEX_AUTOSERVICE_TEST_ROLLBACK !== true) {
+    echo "  пропущено: откат до 20261116090000 снимает и демо-данные, и поле сделки «Автомобиль».\n";
+    echo "  Включается define('ALEX_AUTOSERVICE_TEST_ROLLBACK', true) — только на чистом стенде\n";
+} else {
+    foreach (Manager::down('20261116090000') as $line) {
+        echo '    ' . htmlspecialcharsbx($line) . "\n";
     }
+
+    $afterDown = (string) Option::get('alex.autoservice', 'crm_roles', '');
+    $check($afterDown === '', 'опция с ролями снята');
+
+    $left = 0;
+
+    foreach ($connection->query('SELECT ID FROM b_crm_role WHERE ID IN (' . implode(',', $ourRoleIds ?: [0]) . ')')->fetchAll() as $row) {
+        $left++;
+    }
+
+    $check($left === 0, 'роли проекта удалены', 'осталось: ' . $left);
+
+    $countForeign = static function () use ($connection, $ourRoleIds): int {
+        $count = 0;
+
+        foreach ($connection->query('SELECT ROLE_ID FROM b_crm_role_relation')->fetchAll() as $row) {
+            if (!in_array((int) $row['ROLE_ID'], $ourRoleIds, true)) {
+                $count++;
+            }
+        }
+
+        return $count;
+    };
+
+    // EmployeesCrmAdmin при откате возвращает G12 роли портала — строк может стать больше
+    $survived = $countForeign();
+    $check($survived >= $foreign, 'чужие назначения не потеряны при откате', $survived . ' (было ' . $foreign . ')');
+
+    foreach (Manager::up() as $line) {
+        echo '    ' . htmlspecialcharsbx($line) . "\n";
+    }
+
+    $roles = (array) \Bitrix\Main\Web\Json::decode(
+        (string) Option::get('alex.autoservice', 'crm_roles', '{}')
+    );
+
+    $check(count($roles) === 4, 'роли восстановлены повторным применением', 'ролей: ' . count($roles));
+
+    $ourRoleIds = array_map('intval', array_values($roles));
+    $restored = $countForeign();
+    $check($restored === $foreign, 'чужие назначения как до отката', $restored . ' из ' . $foreign);
+
+    \CCrmRole::ClearCache();
 }
-
-$check($survived === $foreign, 'чужие назначения пережили откат', $survived . ' из ' . $foreign);
-
-foreach (Manager::up() as $line) {
-    echo '    ' . htmlspecialcharsbx($line) . "\n";
-}
-
-$roles = (array) \Bitrix\Main\Web\Json::decode(
-    (string) Option::get('alex.autoservice', 'crm_roles', '{}')
-);
-
-$check(count($roles) === 4, 'роли восстановлены повторным применением', 'ролей: ' . count($roles));
-
-\CCrmRole::ClearCache();
 
 // ------------------------------------------------------------------ [11]
 

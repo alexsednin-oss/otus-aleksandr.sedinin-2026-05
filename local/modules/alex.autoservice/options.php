@@ -110,6 +110,15 @@ if ($request->isPost() && check_bitrix_sessid()) {
             case 'approval':
                 $report = PurchaseFlow::process();
                 break;
+
+            case 'health':
+                $report = [];
+
+                foreach (\Alex\Autoservice\Service\HealthCheck::run() as $row) {
+                    $report[] = ($row['ok'] ? '✓ ' : '✗ ') . $row['title']
+                        . ($row['detail'] !== '' ? ' — ' . $row['detail'] : '');
+                }
+                break;
         }
     } catch (\Throwable $e) {
         $error = $e->getMessage();
@@ -216,6 +225,17 @@ $tabControl = new CAdminTabControl('alex_autoservice_options', [
 
     <?php $tabControl->BeginNextTab(); ?>
 
+    <tr class="heading">
+        <td colspan="2"><?= Loc::getMessage('ALEX_AUTOSERVICE_OPT_HEADING_HEALTH') ?></td>
+    </tr>
+    <tr>
+        <td width="40%"><?= Loc::getMessage('ALEX_AUTOSERVICE_OPT_HEALTH') ?></td>
+        <td width="60%">
+            <button type="submit" name="run" value="health" class="adm-btn">
+                <?= Loc::getMessage('ALEX_AUTOSERVICE_OPT_RUN_HEALTH') ?>
+            </button>
+        </td>
+    </tr>
     <tr class="heading">
         <td colspan="2"><?= Loc::getMessage('ALEX_AUTOSERVICE_OPT_HEADING_AUTO') ?></td>
     </tr>

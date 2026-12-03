@@ -17,3 +17,7 @@ $MESS['ALEX_AUTOSERVICE_INSTALL_ADMIN_PAGE']       = 'Управление ми�
 $MESS['ALEX_AUTOSERVICE_UNINSTALL_ROLLBACK']       = 'Откат миграций:';
 $MESS['ALEX_AUTOSERVICE_UNINSTALL_DATA_KEPT']      = 'Данные сохранены: воронка, автомобили и сотрудники остались на месте';
 $MESS['ALEX_AUTOSERVICE_UNINSTALL_TABLE_DROPPED']  = 'Таблица журнала миграций удалена';
+$MESS['ALEX_AUTOSERVICE_INSTALL_HEALTH']       = 'Проверка установки:';
+$MESS['ALEX_AUTOSERVICE_INSTALL_HEALTH_FAIL']  = 'Есть ошибки (✗). Подробности — в журнале модуля, повторная проверка — в настройках модуля, вкладка «Проверка».';
+$MESS['ALEX_AUTOSERVICE_INSTALL_HEALTH_ERROR'] = 'Проверку выполнить не удалось: #ERROR#';
+$MESS['ALEX_AUTOSERVICE_INSTALL_PASSWORD_SHORT'] = 'Пароль короче 8 символов — не применён, учётки получили случайные пароли.';

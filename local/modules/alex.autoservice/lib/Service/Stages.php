@@ -137,43 +137,34 @@ class Stages
     }
 
     /**
-     * Добавление новой стадии.
-     *
      * @param \CCrmStatus $status
-     * @param string      $statusId уже с префиксом; Битрикс распознаёт его и не дублирует
-     * @param array       $definition
-     * @param int|null    $categoryId
+     * @param string $entityId
+     * @param string $statusId
+     * @param array $definition
+     * @param int|null $categoryId
      *
-     * @return string строка отчёта
+     * @return string
      */
     private static function addStage(\CCrmStatus $status, string $entityId, string $statusId, array $definition, ?int $categoryId): string
     {
-        $fields = [
-            'ENTITY_ID' => $entityId,
-            'STATUS_ID' => $statusId,
-            'NAME'      => $definition['NAME'],
-            'SORT'      => (int) $definition['SORT'],
-            'SYSTEM'    => 'N',
-        ];
+        // CCrmStatus::Add меняет префикс STATUS_ID на свой из GetEntityTypes(),
+        // а для созданного в этом же запросе смарт-процесса он пустой
+        $result = \Bitrix\Crm\StatusTable::add([
+            'ENTITY_ID'   => $entityId,
+            'STATUS_ID'   => $statusId,
+            'NAME'        => $definition['NAME'],
+            'NAME_INIT'   => '',
+            'SORT'        => (int) $definition['SORT'],
+            'SYSTEM'      => 'N',
+            'CATEGORY_ID' => (int) $categoryId,
+            'COLOR'       => $definition['COLOR'] ?? null,
+            'SEMANTICS'   => $definition['SEMANTICS'] ?: \Bitrix\Crm\PhaseSemantics::PROCESS,
+        ]);
 
-        if (!empty($definition['COLOR'])) {
-            $fields['COLOR'] = $definition['COLOR'];
-        }
-
-        if (!empty($definition['SEMANTICS'])) {
-            $fields['SEMANTICS'] = $definition['SEMANTICS'];
-        }
-
-        if ($categoryId !== null) {
-            $fields['CATEGORY_ID'] = $categoryId;
-        }
-
-        $newId = $status->Add($fields);
-
-        if (!$newId) {
+        if (!$result->isSuccess()) {
             return Loc::getMessage('ALEX_AUTOSERVICE_STAGES_ADD_ERROR', [
                 '#STATUS#' => $statusId,
-                '#ERROR#'  => self::getLastError(),
+                '#ERROR#'  => implode('; ', $result->getErrorMessages()),
             ]);
         }
 

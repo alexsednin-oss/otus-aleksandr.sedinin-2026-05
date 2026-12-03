@@ -127,6 +127,12 @@ foreach (['b_im_message' => ['CHAT_ID', 'MESSAGE', 'NOTIFY_TAG'], 'b_im_relation
 echo "\n=== [3] ручная заявка ===\n";
 
 $parts = PartsCatalog::getParts();
+check('в каталоге есть запчасти', count($parts) > 0,
+    'раздел ' . PartsCatalog::getSectionId() . ' пуст — запустите DemoData::seed()');
+
+if (!$parts) {
+    return;
+}
 $part  = $parts[0];
 $users = (array) \Bitrix\Main\Web\Json::decode(
     (string) \Bitrix\Main\Config\Option::get('alex.autoservice', 'structure_users', '{}')

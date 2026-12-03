@@ -22,6 +22,7 @@ Loc::loadMessages(__FILE__);
 
     <p>
         <label>
+            <input type="hidden" name="save_data" value="N">
             <input type="checkbox" name="save_data" value="Y" checked>
             <?= Loc::getMessage('ALEX_AUTOSERVICE_UNSTEP_SAVE_DATA') ?>
         </label>

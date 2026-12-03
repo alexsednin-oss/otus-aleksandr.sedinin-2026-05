@@ -40,6 +40,7 @@ class Access
     public const PERM_NONE = '';
     public const PERM_SELF = 'A';
     public const PERM_ALL  = 'X';
+    public const TRANSITION_ANY = 'ANY';
 
     private const OPTION_USERS = 'structure_users';
 

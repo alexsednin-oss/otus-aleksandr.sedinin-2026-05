@@ -45,22 +45,22 @@ class Migration20261116090000Permissions extends AbstractMigration
      */
     private const MATRIX = [
         Access::ROLE_MECHANIC => [
-            'DEAL'     => ['READ' => Access::PERM_SELF, 'ADD' => Access::PERM_SELF, 'WRITE' => Access::PERM_SELF],
+            'DEAL'     => ['READ' => Access::PERM_SELF, 'ADD' => Access::PERM_SELF, 'WRITE' => Access::PERM_SELF, 'TRANSITION' => Access::TRANSITION_ANY],
             'CONTACT'  => ['READ' => Access::PERM_SELF, 'ADD' => Access::PERM_SELF, 'WRITE' => Access::PERM_SELF],
             'PURCHASE' => ['READ' => Access::PERM_SELF, 'ADD' => Access::PERM_SELF, 'WRITE' => Access::PERM_SELF],
         ],
         Access::ROLE_MANAGER => [
-            'DEAL'     => ['READ' => Access::PERM_ALL,  'ADD' => Access::PERM_ALL,  'WRITE' => Access::PERM_ALL],
+            'DEAL'     => ['READ' => Access::PERM_ALL,  'ADD' => Access::PERM_ALL,  'WRITE' => Access::PERM_ALL, 'TRANSITION' => Access::TRANSITION_ANY],
             'CONTACT'  => ['READ' => Access::PERM_ALL,  'ADD' => Access::PERM_ALL,  'WRITE' => Access::PERM_ALL],
             'PURCHASE' => ['READ' => Access::PERM_SELF, 'ADD' => Access::PERM_SELF, 'WRITE' => Access::PERM_SELF],
         ],
         Access::ROLE_BUYER => [
-            'PURCHASE' => ['READ' => Access::PERM_ALL, 'ADD' => Access::PERM_ALL, 'WRITE' => Access::PERM_ALL],
+            'PURCHASE' => ['READ' => Access::PERM_ALL, 'ADD' => Access::PERM_ALL, 'WRITE' => Access::PERM_ALL, 'TRANSITION' => Access::TRANSITION_ANY],
         ],
         Access::ROLE_DIRECTOR => [
-            'DEAL'     => ['READ' => Access::PERM_ALL, 'ADD' => Access::PERM_ALL, 'WRITE' => Access::PERM_ALL, 'DELETE' => Access::PERM_ALL],
+            'DEAL'     => ['READ' => Access::PERM_ALL, 'ADD' => Access::PERM_ALL, 'WRITE' => Access::PERM_ALL, 'DELETE' => Access::PERM_ALL, 'TRANSITION' => Access::TRANSITION_ANY],
             'CONTACT'  => ['READ' => Access::PERM_ALL, 'ADD' => Access::PERM_ALL, 'WRITE' => Access::PERM_ALL, 'DELETE' => Access::PERM_ALL],
-            'PURCHASE' => ['READ' => Access::PERM_ALL, 'ADD' => Access::PERM_ALL, 'WRITE' => Access::PERM_ALL, 'DELETE' => Access::PERM_ALL],
+            'PURCHASE' => ['READ' => Access::PERM_ALL, 'ADD' => Access::PERM_ALL, 'WRITE' => Access::PERM_ALL, 'DELETE' => Access::PERM_ALL, 'TRANSITION' => Access::TRANSITION_ANY],
         ],
     ];
 
@@ -237,7 +237,10 @@ class Migration20261116090000Permissions extends AbstractMigration
                         continue;
                     }
 
-                    $permissions[$entity][$operation] = ['-' => $attr];
+                    // Переходы по стадиям хранятся в SETTINGS, уровня доступа у них нет
+                    $permissions[$entity][$operation] = $operation === 'TRANSITION'
+                        ? ['-' => ['SETTINGS' => [$attr]]]
+                        : ['-' => $attr];
                 }
             }
         }

@@ -192,6 +192,14 @@ if ($cars > 0 && !$checkMigrationCycle) {
 // Manager::down() без аргументов откатывает последнюю применённую
 // миграцию, а это давно не таблица автомобилей. Поэтому зовём свою
 // миграцию напрямую: журнал остаётся нетронутым
+
+if (!defined('ALEX_AUTOSERVICE_TEST_ROLLBACK') || ALEX_AUTOSERVICE_TEST_ROLLBACK !== true) {
+    echo "  пропущено: откат удаляет таблицу / воронку вместе с данными стенда.\n";
+    echo "  Включается define('ALEX_AUTOSERVICE_TEST_ROLLBACK', true) — только на чистом стенде\n";
+
+    return;
+}
+
 $journalBefore = count(\Alex\Autoservice\Migration\Manager::getApplied());
 
 $migration = \Alex\Autoservice\Migration\Manager::get('20261109090000');

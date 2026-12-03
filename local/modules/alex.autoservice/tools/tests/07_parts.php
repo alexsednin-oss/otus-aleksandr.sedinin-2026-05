@@ -95,6 +95,13 @@ if ($numbers === null) {
 
 echo "\n=== [6] откат ===\n";
 
+if (!defined('ALEX_AUTOSERVICE_TEST_ROLLBACK') || ALEX_AUTOSERVICE_TEST_ROLLBACK !== true) {
+    echo "  пропущено: откат удаляет раздел «Запчасти» вместе с товарами.\n";
+    echo "  Включается define('ALEX_AUTOSERVICE_TEST_ROLLBACK', true) — только на чистом стенде\n";
+
+    return;
+}
+
 $journalBefore = count(\Alex\Autoservice\Migration\Manager::getApplied());
 
 // Manager::down() без аргументов откатывает последнюю применённую
